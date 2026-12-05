@@ -11,10 +11,12 @@ from core.data_loader import Listing, to_records  # noqa: F401  (기능2·3 연�
 from core.tag_search import TagSearchEngine
 
 from .detail_dialog import DetailDialog
+from .market_summary_window import MarketSummaryDialog
 from .result_view import ResultView
 from .tag_panel import TagPanel
 from .theme import Colors, font, init_scaling, px, setup_styles
 from .widgets import Card, Chip, Divider, PlaceholderEntry
+from .market_summary_window import MarketSummaryDialog
 
 APP_NAME = "누가누가저렴한가"
 MAX_SUGGESTIONS = 6   # 추천 검색어: 데이터에 많은 검색 품목명(item_name) 순
@@ -190,11 +192,9 @@ class MainWindow:
         results = self._current_results()
         if results is None:
             return
-        # TODO(기능2 담당): to_records(results)(CSV 명세와 같은 키의 dict 목록)를 받아 시세 종합 화면을 띄우도록 연결
-        messagebox.showinfo(
-            "시세 종합 보기",
-            f"기능2(어플별 시세 종합)는 준비 중이에요.\n현재 조건의 매물 {len(results):,}건이 이 화면으로 전달돼요.",
-            parent=self.root,
+        e = self.engine
+        MarketSummaryDialog(
+            self.root, results, query=e.query, selected=e.selected_tags(), price_range=(e.price_min, e.price_max),
         )
 
     def open_fair_price(self) -> None:
