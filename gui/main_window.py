@@ -10,6 +10,7 @@ from core.data_loader import Listing, to_records  # noqa: F401  (기능2·3 연�
 from core.tag_search import TagSearchEngine
 
 from .detail_dialog import DetailDialog
+from .fair_price_dialog import FairPriceDialog
 from .result_view import ResultView
 from .tag_panel import TagPanel
 from .theme import Colors, font, init_scaling, px, setup_styles
@@ -196,14 +197,12 @@ class MainWindow:
         )
 
     def open_fair_price(self) -> None:
-        """기능3(매물별 적정가 산출) 화면을 여는 자리."""
+        """현재 검색 결과를 기능3 적정가·감가 예측 화면에 전달한다."""
         results = self._current_results()
         if results is None:
             return
-        # TODO(기능3 담당): to_records(results)(past_price·date 포함)와 선택한 태그(self.engine.selected_tags())로
-        #                  적정가 화면을 띄우도록 연결
-        messagebox.showinfo(
-            "적정가 산출",
-            f"기능3(적정가 산출)은 준비 중이에요.\n현재 조건의 매물 {len(results):,}건과 선택한 태그가 전달돼요.",
-            parent=self.root,
+        FairPriceDialog(
+            self.root,
+            records=to_records(results),
+            selected_tags=self.engine.selected_tags(),
         )

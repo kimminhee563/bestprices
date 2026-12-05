@@ -76,8 +76,10 @@ class Listing:
             "date": self.date,
             "url": self.url,
             "brand": self.tag_text("brand", "", "/"),
+            "model": self.tag_text("model", "", "/"),
             "color": self.tag_text("color", "", "/"),
             "condition": self.tag_text("condition", "", "/"),
+            "components": self.tag_text("components", "", "/"),
             "region": self.region,
         }
 

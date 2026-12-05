@@ -6,12 +6,15 @@
 ## 실행
 
 ```powershell
+python -m pip install -r requirements.txt
 python main.py                         # 예시 데이터(data/sample_listings.csv)로 실행
 python main.py data/모은데이터.csv       # 다른 CSV로 실행
 python -m unittest discover tests      # 테스트
+python -m pytest -q                    # 기능3 포함 전체 테스트
 ```
 
-기능1(태그 검색)과 GUI는 Python 기본 라이브러리만 사용한다 (추가 설치 없음).
+기능1(태그 검색)과 GUI 자체는 Python 기본 라이브러리만 사용한다.
+기능3 분석에는 pandas, NumPy, Matplotlib가 필요하므로 `requirements.txt`를 설치한다.
 
 ## 폴더 구조
 
@@ -30,7 +33,14 @@ gui/                    tkinter 화면
   detail_dialog.py      매물 상세 창
   widgets.py            공용 위젯 (태그 칩, 줄바꿈 배치, 스크롤 영역)
   theme.py              색상 · 글꼴 · 스타일
+  fair_price_dialog.py  기능3 적정가·감가 예측 입력 및 결과 화면
+feature3/               기능3 분석 엔진
+  price_estimator.py    데이터 적응형 현재 적정가·협상 범위
+  forecast_models.py    후보 예측 모델과 시계열 교차검증
+  depreciation_predictor.py 미래 시세·예상 가격 범위
+  service.py            GUI 및 다른 기능에서 호출하는 공개 인터페이스
 tests/test_tag_search.py
+tests/test_feature3.py
 ```
 
 ## CSV 형식 (팀 공통 명세)
@@ -47,8 +57,10 @@ tests/test_tag_search.py
 | `date` | str | 선택 | 등록일 또는 거래 시점 `YYYY-MM-DD` (기능3) |
 | `url` | str | 필수 | 원본 게시글 링크 |
 | `brand` | str | 필수 | 브랜드 태그 |
+| `model` | str | 권장 | 제목에서 추출한 정확한 모델명 (기능3 동일 모델 필터) |
 | `color` | str | 필수 | 색상 태그 (여러 개는 `실버/화이트`) |
 | `condition` | str | 필수 | 상태 태그 (`미개봉`, `S급`, `사용감있음` …) |
+| `components` | str | 선택 | 풀박스·본체만 등 구성품 태그 |
 | `region` | str | (추가) | 지역. 기능1의 지역 태그용 |
 
 - `brand`·`color`·`condition`에 적힌 값이 우선이고, 표기는 대표값으로 맞춘다 (`흰색`→화이트, `사용감있음`→B급).
@@ -65,4 +77,15 @@ tests/test_tag_search.py
 
 `TagSearchEngine.results()`가 현재 조건에 맞는 매물(`Listing` 목록)을 돌려주고,
 `to_records(results)`로 바꾸면 위 CSV 명세와 같은 키의 dict 목록이 된다 (`pd.DataFrame(...)`으로 바로 변환 가능).
-`gui/main_window.py`의 `open_market_summary()`(기능2)와 `open_fair_price()`(기능3)에 있는 `TODO` 자리에 각자의 화면을 연결하면 된다.
+`gui/main_window.py`의 `open_market_summary()`는 기능2 연결 자리다.
+기능3은 `open_fair_price()`에서 `FairPriceDialog`로 연결되어 현재 검색 결과와 선택 태그를 분석 엔진에 전달한다.
+
+## 기능3: 맞춤형 적정가 및 감가 예측
+
+- 동일 모델의 매물 중앙값과 상태·사용기간·구성품 보정으로 현재 적정가를 계산한다.
+- 가격 분산에 따라 권장 구매가·판매가의 협상 폭을 자동 조정한다.
+- 최근값 유지, 선형 추세, 강건 추세, 감쇠 추세를 rolling-origin 방식으로 비교한다.
+- 선택 모델의 점 예측뿐 아니라 검증 오차와 외삽 위험을 반영한 예상 가격 범위를 제공한다.
+- 등록가, 판매완료 매물 표시가, 실제 거래가를 구분하고 데이터 품질과 신뢰도를 표시한다.
+
+세부 입출력 구조와 단독 실행법은 [`FEATURE3.md`](FEATURE3.md)를 참고한다.
