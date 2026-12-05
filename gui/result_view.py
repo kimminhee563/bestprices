@@ -118,7 +118,7 @@ class ResultView(Card):
         self._fill_rows(results)
 
         if not searched:
-            self._show_empty("찾고 싶은 품목을 검색해 보세요\n\n예) 무선 헤드셋 · 에어팟 · 아이폰 15")
+            self._show_empty("찾고 싶은 품목을 검색해 보세요\n\n예) 무선 헤드셋 · 아이폰 15 · 맥북 에어")
         elif not results:
             self._show_empty("조건에 맞는 매물이 없어요\n\n선택한 태그를 몇 개 해제해 보세요")
         else:

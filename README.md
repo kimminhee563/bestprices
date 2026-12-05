@@ -6,7 +6,7 @@
 ## 실행
 
 ```powershell
-python main.py                         # 예시 데이터(data/sample_listings.csv)로 실행
+python main.py                         # 기본 데이터(data/synthetic_listings_3000.csv)로 실행
 python main.py data/모은데이터.csv       # 다른 CSV로 실행
 python -m unittest discover tests      # 테스트
 ```
@@ -18,7 +18,8 @@ python -m unittest discover tests      # 테스트
 ```
 main.py                 실행 파일
 data/
-  sample_listings.csv   예시 매물 187건 (가상의 데이터, 팀 CSV 명세 형식)
+  synthetic_listings_3000.csv  기본 데이터: 가상 매물 3,000건 (팀 CSV 명세 형식)
+  sample_listings.csv          처음 만든 예시 매물 187건 (이전 버전)
 core/                   화면과 분리된 로직
   data_loader.py        CSV → Listing 객체 (CSV 명세: CSV_COLUMNS)
   tag_rules.py          제목에서 태그를 뽑는 키워드 사전 (모델·브랜드·색상·상태…)
@@ -52,13 +53,14 @@ tests/test_tag_search.py
 | `region` | str | (추가) | 지역. 기능1의 지역 태그용 |
 
 - `brand`·`color`·`condition`에 적힌 값이 우선이고, 표기는 대표값으로 맞춘다 (`흰색`→화이트, `사용감있음`→B급).
-- 모델·출시연도·용량·구성품·특징·거래방법 태그는 제목에서 자동으로 추출한다. 새 모델은 `core/tag_rules.py`에 추가.
+- 품목 태그는 `item_name` 값을 그대로 쓴다.
+- 모델·출시연도·용량·메모리·크기·배터리 성능·구성품·특징·거래방법 태그는 제목에서 자동으로 추출한다. 새 모델은 `core/tag_rules.py`에 추가.
 - 프로그램이 실제로 읽을 때 꼭 필요한 열은 `platform`, `title`, `price` 세 개다.
 
 ## 기능1: 태그 검색 동작
 
-1. 큰 범위로 검색: `무선 헤드셋` → 별칭을 확장해서(헤드셋 → 헤드폰·이어폰) 매칭
-2. 결과에 있는 태그를 그룹별로 표시 (플랫폼, 품목, 브랜드, 모델, 상태, 색상, 출시연도, 용량, 구성품, 특징, 거래방법, 거래상태, 지역)
+1. 큰 범위로 검색: `무선 헤드셋` → 별칭을 확장해서(헤드셋 → 헤드폰·이어폰) 매칭. `아이폰 15`처럼 숫자는 앞 단어에 붙여서 찾음
+2. 결과에 있는 태그를 그룹별로 표시 (플랫폼, 품목, 브랜드, 모델, 상태, 색상, 출시연도, 용량, 메모리, 크기, 배터리 성능, 구성품, 특징, 거래방법, 거래상태, 지역)
 3. 태그를 고르면 범위가 좁혀짐: 같은 그룹은 OR, 다른 그룹끼리는 AND. 가격 범위와 정렬도 지원.
 
 ## 기능2·3 연결 방법

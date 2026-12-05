@@ -38,25 +38,33 @@ MODELS: tuple[ModelInfo, ...] = (
     ModelInfo("소니 WF-1000XM5", "무선 이어폰", "소니", 2023, ("WF-1000XM5", "WF1000XM5")),
     # 무선 헤드폰
     ModelInfo("에어팟 맥스", "무선 헤드폰", "애플", 2020, ("에어팟맥스", "AirPods Max")),
-    ModelInfo("소니 WH-1000XM5", "무선 헤드폰", "소니", 2022, ("WH-1000XM5", "WH1000XM5")),
-    ModelInfo("소니 WH-1000XM4", "무선 헤드폰", "소니", 2020, ("WH-1000XM4", "WH1000XM4")),
+    ModelInfo("소니 WH-1000XM5", "무선 헤드폰", "소니", 2022, ("WH-1000XM5", "WH1000XM5", "소니 XM5", "XM5")),
+    ModelInfo("소니 WH-1000XM4", "무선 헤드폰", "소니", 2020, ("WH-1000XM4", "WH1000XM4", "소니 XM4", "XM4")),
     ModelInfo("보스 QC 울트라", "무선 헤드폰", "보스", 2023, ("보스 QC 울트라 헤드폰", "QC 울트라", "Bose QC Ultra")),
+    ModelInfo("보스 QC45", "무선 헤드폰", "보스", 2021, ("QC45", "QC 45", "Bose QC45")),
     # 스마트폰
     ModelInfo("아이폰 15", "스마트폰", "애플", 2023, ("아이폰15", "iPhone 15")),
     ModelInfo("아이폰 14 프로", "스마트폰", "애플", 2022, ("아이폰14프로", "iPhone 14 Pro")),
+    ModelInfo("아이폰 14", "스마트폰", "애플", 2022, ("아이폰14", "iPhone 14")),
+    ModelInfo("아이폰 13", "스마트폰", "애플", 2021, ("아이폰13", "iPhone 13")),
     ModelInfo("갤럭시 S24", "스마트폰", "삼성", 2024, ("갤S24", "S24")),
     ModelInfo("갤럭시 Z 플립5", "스마트폰", "삼성", 2023, ("Z플립5", "플립5")),
     # 노트북
+    ModelInfo("맥북 에어 M1", "노트북", "애플", 2020, ("맥북에어 M1", "맥에어 M1")),
     ModelInfo("맥북 에어 M2", "노트북", "애플", 2022, ("맥북에어 M2", "맥에어 M2")),
+    ModelInfo("맥북 에어 M3", "노트북", "애플", 2024, ("맥북에어 M3", "맥에어 M3")),
     ModelInfo("맥북 프로 14 M3", "노트북", "애플", 2023, ("맥북프로 14인치 M3", "맥북 프로 M3 14")),
     ModelInfo("LG 그램 16", "노트북", "LG", 2023, ("그램 16", "그램16")),
     ModelInfo("갤럭시북3 프로", "노트북", "삼성", 2023, ("갤북3 프로", "갤럭시북3프로")),
     # 태블릿
     ModelInfo("아이패드 에어 5", "태블릿", "애플", 2022, ("아이패드 에어 5세대", "아이패드 에어5", "아이패드에어5")),
     ModelInfo("아이패드 10세대", "태블릿", "애플", 2022, ("아이패드10세대", "아이패드 10")),
+    ModelInfo("아이패드 9세대", "태블릿", "애플", 2021, ("아이패드9세대", "아이패드 9")),
     ModelInfo("갤럭시탭 S9", "태블릿", "삼성", 2023, ("갤탭 S9", "갤탭S9")),
     # 스마트워치
     ModelInfo("애플워치 9", "스마트워치", "애플", 2023, ("애플워치9", "애플워치 시리즈9")),
+    ModelInfo("애플워치 8", "스마트워치", "애플", 2022, ("애플워치8", "애플워치 시리즈8")),
+    ModelInfo("애플워치 7", "스마트워치", "애플", 2021, ("애플워치7", "애플워치 시리즈7")),
     ModelInfo("갤럭시워치6", "스마트워치", "삼성", 2023, ("갤워치6", "갤럭시 워치6")),
 )
 
@@ -135,7 +143,8 @@ FEATURE_RULES: Rules = (
 
 TRADE_RULES: Rules = (
     ("택배거래", ("택배", "택포", "무료배송")),
-    ("직거래", ("직거래", "직접거래")),
+    ("직거래", ("직거래", "직접거래", "동네거래")),
+    ("안전결제", ("안전결제", "안전거래")),
 )
 
 # 검사 전에 지워야 하는 단어
@@ -144,6 +153,12 @@ _CONDITION_EXCLUDE = ("하자없", "고장없", "파손없")       # "하자 없
 
 _STORAGE_GB = re.compile(r"(?<!\d)(32|64|128|256|512)\s*(gb|g|기가)(?![a-z])")
 _STORAGE_TB = re.compile(r"(?<!\d)([124])\s*(tb|테라)")
+_MEMORY = re.compile(r"(?<!\d)(8|16|24|36)\s*gb(?![a-z])")             # 노트북 램: "512GB 16GB"
+_WATCH_SIZE = re.compile(r"(?<!\d)(38|40|41|42|44|45|46|49)\s*mm")      # 애플워치 크기
+_BATTERY = re.compile(r"배터리\s*(?:성능|효율)?\s*(\d{2,3})\s*%")         # "배터리성능 94%"
+
+# 배터리 성능 구간 (높은 쪽부터)
+BATTERY_LEVELS = ("95% 이상", "90~94%", "85~89%", "85% 미만")
 
 
 # ─────────────────────────────────────────────────────────────
@@ -181,6 +196,30 @@ def extract_storage(title: str) -> list[str]:
     if m := _STORAGE_GB.search(lowered):
         return [f"{m.group(1)}GB"]
     return []
+
+
+def extract_memory(title: str) -> list[str]:
+    m = _MEMORY.search(str(title).lower())
+    return [f"{m.group(1)}GB"] if m else []
+
+
+def extract_watch_size(title: str) -> list[str]:
+    m = _WATCH_SIZE.search(str(title).lower())
+    return [f"{m.group(1)}mm"] if m else []
+
+
+def extract_battery(title: str) -> list[str]:
+    m = _BATTERY.search(str(title))
+    if not m:
+        return []
+    percent = int(m.group(1))
+    if percent >= 95:
+        return [BATTERY_LEVELS[0]]
+    if percent >= 90:
+        return [BATTERY_LEVELS[1]]
+    if percent >= 85:
+        return [BATTERY_LEVELS[2]]
+    return [BATTERY_LEVELS[3]]
 
 
 # CSV에 직접 적힌 태그 값을 대표값으로 맞출 때 쓰는 규칙 ("흰색" → "화이트", "사용감있음" → "B급")
@@ -229,6 +268,9 @@ def extract_tags(title: str) -> dict[str, list[str]]:
         "color": _first(color_text, COLOR_RULES),
         "condition": _first(condition_text, CONDITION_RULES),
         "storage": extract_storage(title),
+        "memory": extract_memory(title),
+        "size": extract_watch_size(title),
+        "battery": extract_battery(title),
         "components": _first(text, COMPONENT_RULES),
         "features": _every(text, FEATURE_RULES),
         "trade": _every(text, TRADE_RULES),

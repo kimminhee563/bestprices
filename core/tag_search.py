@@ -10,11 +10,12 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import dataclass
 
 from .data_loader import Listing
-from .tag_rules import normalize
+from .tag_rules import BATTERY_LEVELS, normalize
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,9 @@ TAG_GROUPS: tuple[TagGroup, ...] = (
     TagGroup("color", "색상"),
     TagGroup("year", "출시연도"),
     TagGroup("storage", "용량"),
+    TagGroup("memory", "메모리"),
+    TagGroup("size", "크기"),
+    TagGroup("battery", "배터리 성능"),
     TagGroup("components", "구성품"),
     TagGroup("features", "특징"),
     TagGroup("trade", "거래방법"),
@@ -47,7 +51,9 @@ _FIXED_ORDER = {
     "condition": ("미개봉", "S급", "A급", "B급", "C급"),
     "status": ("판매중", "예약중", "판매완료"),
     "components": ("풀박스", "박스 없음", "단품"),
+    "battery": BATTERY_LEVELS,
 }
+_NUMERIC_KEYS = {"storage", "memory", "size"}   # 숫자 크기순 (64GB < 256GB < 1TB)
 
 # 검색어 확장: 사용자가 쓴 단어 → 같은 뜻으로 볼 단어들
 QUERY_ALIASES: dict[str, tuple[str, ...]] = {
@@ -84,14 +90,26 @@ class Facet:
         return sum(o.selected for o in self.options)
 
 
+def _query_tokens(query: str) -> list[str]:
+    """검색어를 단어로 나눈다. 숫자만 있는 단어는 앞 단어에 붙인다.
+    ("아이폰 15" → ["아이폰15"]: '15'만 따로 찾으면 다른 숫자에도 걸리기 때문)"""
+    tokens: list[str] = []
+    for word in query.split():
+        token = normalize(word)
+        if tokens and re.fullmatch(r"\d+(세대|gb|tb|mm)?", token):
+            tokens[-1] += token
+        else:
+            tokens.append(token)
+    return tokens
+
+
 def matches_query(listing: Listing, query: str) -> bool:
     """검색어의 모든 단어가 (별칭 포함) 매물 정보 안에 있으면 True. 빈 검색어는 전체."""
     if not query.strip():
         return True
     if normalize(query) in listing.search_text:
         return True
-    for word in query.split():
-        token = normalize(word)
+    for token in _query_tokens(query):
         candidates = (token, *(normalize(a) for a in QUERY_ALIASES.get(token, ())))
         if not any(c in listing.search_text for c in candidates):
             return False
@@ -189,7 +207,7 @@ def _sort_options(key: str, options: list[TagOption]) -> list[TagOption]:
         return sorted(options, key=lambda o: (order.get(o.value, len(order)), o.value))
     if key == "year":
         return sorted(options, key=lambda o: o.value, reverse=True)
-    if key == "storage":
+    if key in _NUMERIC_KEYS:
         return sorted(options, key=lambda o: _storage_size(o.value))
     return sorted(options, key=lambda o: (-o.count, o.value))
 

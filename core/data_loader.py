@@ -110,8 +110,8 @@ def build_listing(row: dict[str, str], index: int) -> Listing | None:
     status = row.get("status") or "판매중"
     region = row.get("region", "")
     item_name = row.get("item_name", "")
-    if not tags.get("category") and item_name:
-        tags["category"] = [item_name]
+    if item_name and not row.get("category"):
+        tags["category"] = [item_name]     # 품목 태그는 CSV의 검색 품목명(item_name)을 그대로 쓴다
     tags["platform"] = [platform] if platform else []
     tags["status"] = [status]
     tags["region"] = [region.split()[0]] if region else []   # "경기 수원시 영통구" → "경기"
