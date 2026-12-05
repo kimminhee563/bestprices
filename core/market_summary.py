@@ -170,7 +170,7 @@ def summarize_listings(
     listings: list[Listing],
     *,
     platforms: list[str] | tuple[str, ...] | None = None,
-    exclude_sold: bool = False,ddddddddd
+    exclude_sold: bool = False,
 ) -> dict:
     """기능1의 결과(engine.results())를 그대로 받아 시세를 집계한다.
 
