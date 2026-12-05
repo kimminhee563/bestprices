@@ -153,10 +153,11 @@ _CONDITION_EXCLUDE = ("하자없", "고장없", "파손없")       # "하자 없
 
 _STORAGE_GB = re.compile(r"(?<!\d)(32|64|128|256|512)\s*(gb|g|기가)(?![a-z])")
 _STORAGE_TB = re.compile(r"(?<!\d)([124])\s*(tb|테라)")
-_MEMORY = re.compile(r"(?<!\d)(8|16|24|36)\s*gb(?![a-z])")
-_WATCH_SIZE = re.compile(r"(?<!\d)(38|40|41|42|44|45|46|49)\s*mm")
-_BATTERY = re.compile(r"배터리\s*(?:성능|효율)?\s*(\d{2,3})\s*%")
+_MEMORY = re.compile(r"(?<!\d)(8|16|24|36)\s*gb(?![a-z])")             # 노트북 램: "512GB 16GB"
+_WATCH_SIZE = re.compile(r"(?<!\d)(38|40|41|42|44|45|46|49)\s*mm")      # 애플워치 크기
+_BATTERY = re.compile(r"배터리\s*(?:성능|효율)?\s*(\d{2,3})\s*%")         # "배터리성능 94%"
 
+# 배터리 성능 구간 (높은 쪽부터)
 BATTERY_LEVELS = ("95% 이상", "90~94%", "85~89%", "85% 미만")
 
 
@@ -198,20 +199,20 @@ def extract_storage(title: str) -> list[str]:
 
 
 def extract_memory(title: str) -> list[str]:
-    match = _MEMORY.search(str(title).lower())
-    return [f"{match.group(1)}GB"] if match else []
+    m = _MEMORY.search(str(title).lower())
+    return [f"{m.group(1)}GB"] if m else []
 
 
 def extract_watch_size(title: str) -> list[str]:
-    match = _WATCH_SIZE.search(str(title).lower())
-    return [f"{match.group(1)}mm"] if match else []
+    m = _WATCH_SIZE.search(str(title).lower())
+    return [f"{m.group(1)}mm"] if m else []
 
 
 def extract_battery(title: str) -> list[str]:
-    match = _BATTERY.search(str(title))
-    if not match:
+    m = _BATTERY.search(str(title))
+    if not m:
         return []
-    percent = int(match.group(1))
+    percent = int(m.group(1))
     if percent >= 95:
         return [BATTERY_LEVELS[0]]
     if percent >= 90:

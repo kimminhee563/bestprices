@@ -53,7 +53,7 @@ _FIXED_ORDER = {
     "components": ("풀박스", "박스 없음", "단품"),
     "battery": BATTERY_LEVELS,
 }
-_NUMERIC_KEYS = {"storage", "memory", "size"}
+_NUMERIC_KEYS = {"storage", "memory", "size"}   # 숫자 크기순 (64GB < 256GB < 1TB)
 
 # 검색어 확장: 사용자가 쓴 단어 → 같은 뜻으로 볼 단어들
 QUERY_ALIASES: dict[str, tuple[str, ...]] = {
@@ -91,8 +91,8 @@ class Facet:
 
 
 def _query_tokens(query: str) -> list[str]:
-    """숫자 토큰을 앞 단어에 붙여 모델 번호의 과도한 부분 검색을 막는다."""
-
+    """검색어를 단어로 나눈다. 숫자만 있는 단어는 앞 단어에 붙인다.
+    ("아이폰 15" → ["아이폰15"]: '15'만 따로 찾으면 다른 숫자에도 걸리기 때문)"""
     tokens: list[str] = []
     for word in query.split():
         token = normalize(word)

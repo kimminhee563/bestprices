@@ -41,9 +41,7 @@ class TagRulesTest(unittest.TestCase):
         self.assertEqual(extract_tags("갤럭시 S24 5G")["storage"], [])
 
     def test_new_data_title_patterns(self):
-        tags = extract_tags(
-            "(B급) 아이폰 15 화이트 128GB 배터리성능 94% 본체만 동네 거래 개인매물 8441"
-        )
+        tags = extract_tags("(B급) 아이폰 15 화이트 128GB 배터리성능 94% 본체만 동네 거래 개인매물 8441")
         self.assertEqual(tags["model"], ["아이폰 15"])
         self.assertEqual(tags["storage"], ["128GB"])
         self.assertEqual(tags["battery"], ["90~94%"])
@@ -51,10 +49,7 @@ class TagRulesTest(unittest.TestCase):
         self.assertEqual(tags["trade"], ["직거래"])
 
         mac = extract_tags("맥북 에어 M1 1TB 8GB 그레이 안전결제 가능")
-        self.assertEqual(
-            (mac["model"], mac["storage"], mac["memory"]),
-            (["맥북 에어 M1"], ["1TB"], ["8GB"]),
-        )
+        self.assertEqual((mac["model"], mac["storage"], mac["memory"]), (["맥북 에어 M1"], ["1TB"], ["8GB"]))
         self.assertEqual(mac["trade"], ["안전결제"])
 
         watch = extract_tags("애플워치 7 블랙 45mm 셀룰러 풀박스")
@@ -77,20 +72,20 @@ class TagSearchTest(unittest.TestCase):
     def setUp(self):
         self.engine = TagSearchEngine(self.listings)
 
-    def test_broad_query_uses_aliases(self):
+    def test_every_listing_gets_a_model(self):
+        missing = [i.title for i in self.listings if not i.tags.get("model")]
+        self.assertEqual(missing, [])
+
+    def test_broad_query(self):
         self.engine.search("무선 헤드셋")
         results = self.engine.results()
         self.assertTrue(results)
         for item in results:
             self.assertEqual(item.item_name, "무선 헤드셋")
 
-    def test_every_listing_gets_a_model(self):
-        missing = [item.title for item in self.listings if not item.tags.get("model")]
-        self.assertEqual(missing, [])
-
     def test_query_number_sticks_to_previous_word(self):
         self.engine.search("아이폰 15")
-        models = {item.tags["model"][0] for item in self.engine.results()}
+        models = {i.tags["model"][0] for i in self.engine.results()}
         self.assertEqual(models, {"아이폰 15"})
 
     def test_empty_query_returns_everything(self):
@@ -105,7 +100,9 @@ class TagSearchTest(unittest.TestCase):
         self.assertEqual(brands, {"보스", "소니"})
 
         self.engine.toggle_tag("condition", "S급")
-        for item in self.engine.results():
+        results = self.engine.results()
+        self.assertTrue(results)
+        for item in results:
             self.assertIn(item.tags["brand"][0], {"보스", "소니"})
             self.assertEqual(item.tags["condition"], ["S급"])
 
@@ -122,7 +119,7 @@ class TagSearchTest(unittest.TestCase):
         self.engine.toggle_tag("condition", "A급")
         self.engine.toggle_tag("platform", "당근")
         for key in ("brand", "model", "battery"):
-            facet = next(facet for facet in self.engine.facets() if facet.group.key == key)
+            facet = next(f for f in self.engine.facets() if f.group.key == key)
             for option in facet.options:
                 self.engine.toggle_tag(key, option.value)
                 self.assertEqual(len(self.engine.results()), option.count, option.value)
