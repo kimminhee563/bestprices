@@ -67,6 +67,11 @@ def _build_explanation(current: CurrentPriceResult, forecast: ForecastResult) ->
     empirical = [key for key, source in current.weight_sources.items() if source == "empirical_shrunk"]
     if empirical:
         parts.append(f"{', '.join(empirical)} 가중치는 실제 매물 분포와 규칙값을 축소 결합했습니다.")
+    if current.estimation_model == "structured_ridge":
+        parts.append(
+            "세부 모델·상태·용량 등 정형 특성을 사용한 로그 가격 Ridge가 "
+            "시간순 검증을 통과해 맞춤 적정가에 반영되었습니다."
+        )
     if forecast.available:
         parts.append(f"{forecast.reason} 신뢰도는 {forecast.confidence}입니다.")
     else:
@@ -195,6 +200,19 @@ def run_feature3(
         "weights": current.weights,
         "forecast_weights": forecast_weights,
         "weight_sources": current.weight_sources,
+        "model_selection": {
+            "current_model": current.estimation_model,
+            "current_model_label": (
+                "구조화 로그 가격 Ridge"
+                if current.estimation_model == "structured_ridge"
+                else "강건 중앙값·축소 가중치"
+            ),
+            "ridge_available": current.structured_model.available,
+            "ridge_validation_mape": current.structured_model.validation_mape,
+            "baseline_validation_mape": current.structured_model.baseline_mape,
+            "ridge_features": list(current.structured_model.used_features),
+            "ridge_reason": current.structured_model.reason,
+        },
         "depreciation": depreciation,
         "cards": _cards(current, predicted_price, (predicted_lower, predicted_upper)),
         "data_quality": {
@@ -216,6 +234,7 @@ def run_feature3(
             "price_basis": current.price_basis,
             "data_quality_score": current.data_quality_score,
             "data_quality_label": current.data_quality_label,
+            "current_model": current.estimation_model,
             "warnings": warnings,
             "forecast_reason": forecast.reason,
         },

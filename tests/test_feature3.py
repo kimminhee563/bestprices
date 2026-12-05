@@ -9,6 +9,8 @@ from core.data_loader import load_listings, to_records
 from feature3 import run_feature3
 from feature3.depreciation_predictor import predict_depreciation
 from feature3.price_estimator import clean_listings, estimate_current_price, parse_price
+from feature3.product_features import enrich_product_features, extract_product_features
+from feature3.structured_price_model import estimate_structured_price
 
 
 def test_parse_price_supports_korean_formats() -> None:
@@ -120,9 +122,13 @@ def test_run_feature3_contract() -> None:
 
 def test_feature1_records_connect_to_feature3_model_filter() -> None:
     sample = load_listings(
-        Path(__file__).resolve().parent.parent / "data" / "sample_listings.csv"
+        Path(__file__).resolve().parent.parent / "data" / "synthetic_listings_3000.csv"
     )
-    xm5 = [listing for listing in sample if "WH-1000XM5" in listing.title]
+    xm5 = [
+        listing
+        for listing in sample
+        if listing.tag_text("model") == "소니 WH-1000XM5"
+    ]
     records = to_records(xm5)
     assert records and all(record["model"] == "소니 WH-1000XM5" for record in records)
     frame = pd.DataFrame(records)
@@ -422,3 +428,136 @@ def test_parse_price_edge_cases(value: object, expected: int | None) -> None:
         assert pd.isna(parsed)
     else:
         assert parsed == expected
+
+
+def test_title_features_extract_model_and_specs() -> None:
+    phone = extract_product_features(
+        "(A급) 아이폰 15 화이트 256GB 배터리성능 94% 본체만"
+    )
+    laptop = extract_product_features(
+        "맥북 에어 M2 512GB 16GB 실버 풀박스"
+    )
+    assert phone["model_name"] == "아이폰 15"
+    assert phone["storage_gb"] == 256
+    assert phone["battery_health"] == 94
+    assert phone["accessories"] == "본체만"
+    assert laptop["model_name"] == "맥북 에어 M2"
+    assert laptop["storage_gb"] == 512
+    assert laptop["ram_gb"] == 16
+    assert laptop["accessories"] == "전체"
+
+
+def test_parsed_model_is_preferred_over_broad_item_name() -> None:
+    listings = pd.DataFrame(
+        {
+            "item_name": ["스마트폰"] * 4,
+            "title": [
+                "아이폰 14 128GB A급",
+                "아이폰 14 256GB A급",
+                "아이폰 15 128GB A급",
+                "아이폰 15 256GB A급",
+            ],
+            "price": [500_000, 550_000, 700_000, 750_000],
+        }
+    )
+    cleaned = clean_listings(listings, model="아이폰 15")
+    assert len(cleaned) == 2
+    assert cleaned["model_name"].eq("아이폰 15").all()
+    assert cleaned["price"].median() == 725_000
+
+
+def test_past_price_without_past_date_is_not_used_as_history() -> None:
+    history = pd.DataFrame(
+        {
+            "date": pd.date_range("2026-01-01", periods=6, freq="MS"),
+            "price": [300_000, 290_000, 280_000, 270_000, 260_000, 250_000],
+            "past_price": [900_000] * 6,
+        }
+    )
+    result = predict_depreciation(history, months_ahead=1)
+    assert result.available is True
+    assert result.history_df["price"].max() == 300_000
+    assert any("past_date" in warning for warning in result.warnings)
+
+
+def test_paired_past_price_can_be_used_as_dated_history() -> None:
+    history = pd.DataFrame(
+        {
+            "past_date": pd.date_range("2026-01-01", periods=6, freq="MS"),
+            "past_price": [350_000, 340_000, 330_000, 320_000, 310_000, 300_000],
+        }
+    )
+    result = predict_depreciation(history, months_ahead=1)
+    assert result.available is True
+    assert len(result.history_df) == 6
+    assert result.price_source == "listed"
+
+
+def test_structured_ridge_is_selected_only_after_time_validation() -> None:
+    rows = []
+    conditions = {"A급": 1.0, "B급": 0.85}
+    for index in range(80):
+        condition = "A급" if index % 2 == 0 else "B급"
+        storage = 128 if index % 4 < 2 else 256
+        price = 500_000 * conditions[condition] + (storage - 128) * 1_000
+        rows.append(
+            {
+                "date": pd.Timestamp("2026-01-01") + pd.Timedelta(days=index),
+                "price": price,
+                "condition": condition,
+                "storage_gb": storage,
+                "accessories": "전체" if index % 3 else "본체만",
+            }
+        )
+    result = estimate_structured_price(
+        pd.DataFrame(rows),
+        {"condition": "A급", "storage_gb": 256, "accessories": "전체"},
+    )
+    assert result.available is True
+    assert result.validation_mape is not None
+    assert result.baseline_mape is not None
+    assert result.validation_mape < result.baseline_mape
+    assert result.predicted_price is not None
+
+
+def test_enrichment_preserves_existing_explicit_model() -> None:
+    frame = pd.DataFrame(
+        {
+            "title": ["아이폰 15 256GB"],
+            "model_name": ["사용자 지정 모델"],
+        }
+    )
+    enriched = enrich_product_features(frame)
+    assert enriched is not None
+    assert enriched.loc[0, "model_name"] == "사용자 지정 모델"
+
+
+def test_transaction_price_uses_sold_date_instead_of_listing_date() -> None:
+    history = pd.DataFrame(
+        {
+            "date": ["2025-12-01"] * 6,
+            "sold_at": pd.date_range("2026-01-01", periods=6, freq="MS"),
+            "price": [900_000] * 6,
+            "sold_price": [350_000, 340_000, 330_000, 320_000, 310_000, 300_000],
+            "status": ["판매완료"] * 6,
+        }
+    )
+    result = predict_depreciation(history, months_ahead=1)
+    assert result.available is True
+    assert result.price_source == "transaction"
+    assert len(result.history_df) == 6
+    assert result.history_df["date"].min() == pd.Timestamp("2026-01-01")
+
+
+def test_loader_preserves_feature3_history_fields(tmp_path: Path) -> None:
+    csv_path = tmp_path / "history.csv"
+    csv_path.write_text(
+        "platform,title,price,past_price,past_date,sold_price,sold_at\n"
+        "당근,아이폰 15,700000,750000,2026-01-01,680000,2026-02-01\n",
+        encoding="utf-8",
+    )
+    records = to_records(load_listings(csv_path))
+    assert records[0]["past_price"] == 750_000
+    assert records[0]["past_date"] == "2026-01-01"
+    assert records[0]["sold_price"] == 680_000
+    assert records[0]["sold_at"] == "2026-02-01"

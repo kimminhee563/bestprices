@@ -21,12 +21,15 @@ CSV_COLUMNS = (
     ("title", "필수", "매물 게시글 제목"),
     ("price", "필수", "현재 거래 가격 (원 단위 정수)"),
     ("status", "권장", "판매중 / 예약중 / 판매완료"),
-    ("past_price", "선택", "과거 판매 금액 또는 직전 거래가 (기능3)"),
-    ("date", "선택", "등록일 또는 과거 거래 시점, YYYY-MM-DD (기능3)"),
+    ("past_price", "선택", "날짜가 확인된 과거 표시가 (기능3)"),
+    ("date", "선택", "현재 매물 등록일, YYYY-MM-DD (기능3)"),
     ("url", "필수", "원본 게시글 링크"),
     ("brand", "필수", "브랜드 태그 (예: 소니)"),
     ("color", "필수", "색상 태그 (여러 개는 '/' 로 구분: 실버/화이트)"),
     ("condition", "필수", "상태 태그 (미개봉, S급, 사용감있음 …)"),
+    ("past_date", "선택", "past_price의 관측 시점, YYYY-MM-DD (기능3)"),
+    ("sold_price", "선택", "실제 판매 완료 금액 (기능3)"),
+    ("sold_at", "선택", "실제 판매 완료 시점, YYYY-MM-DD (기능3)"),
 )
 FIELD_NAMES = tuple(name for name, _, _ in CSV_COLUMNS)
 
@@ -53,6 +56,9 @@ class Listing:
     item_name: str = ""
     status: str = "판매중"
     past_price: int | None = None
+    past_date: str = ""
+    sold_price: int | None = None
+    sold_at: str = ""
     date: str = ""                # "YYYY-MM-DD"
     url: str = ""
     region: str = ""
@@ -79,6 +85,9 @@ class Listing:
             "model": self.tag_text("model", "", "/"),
             "color": self.tag_text("color", "", "/"),
             "condition": self.tag_text("condition", "", "/"),
+            "past_date": self.past_date,
+            "sold_price": self.sold_price,
+            "sold_at": self.sold_at,
             "components": self.tag_text("components", "", "/"),
             "region": self.region,
         }
@@ -112,7 +121,8 @@ def build_listing(row: dict[str, str], index: int) -> Listing | None:
     status = row.get("status") or "판매중"
     region = row.get("region", "")
     item_name = row.get("item_name", "")
-    if not tags.get("category") and item_name:
+    if item_name and not row.get("category"):
+        # 품목 태그는 CSV가 지정한 검색 품목명을 우선한다.
         tags["category"] = [item_name]
     tags["platform"] = [platform] if platform else []
     tags["status"] = [status]
@@ -126,6 +136,9 @@ def build_listing(row: dict[str, str], index: int) -> Listing | None:
         item_name=item_name,
         status=status,
         past_price=parse_price(row.get("past_price")),
+        past_date=row.get("past_date", ""),
+        sold_price=parse_price(row.get("sold_price")),
+        sold_at=row.get("sold_at", ""),
         date=row.get("date", ""),
         url=row.get("url", ""),
         region=region,

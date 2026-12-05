@@ -9,6 +9,9 @@ from typing import Any, Callable, Mapping
 import numpy as np
 import pandas as pd
 
+from .product_features import enrich_product_features
+from .structured_price_model import StructuredPriceResult, estimate_structured_price
+
 
 PRICE_COLUMNS = (
     "sold_price",
@@ -71,6 +74,8 @@ class CurrentPriceResult:
     price_basis: str
     cleaned_listings: pd.DataFrame
     warnings: list[str]
+    estimation_model: str = "robust_median"
+    structured_model: StructuredPriceResult = field(default_factory=StructuredPriceResult)
 
     @property
     def success(self) -> bool:
@@ -83,6 +88,23 @@ def _first_column(frame: pd.DataFrame, candidates: tuple[str, ...]) -> str | Non
 
 def _normalized_text(value: Any) -> str:
     return re.sub(r"[^0-9a-z가-힣]", "", str(value).strip().lower())
+
+
+def _model_match_mask(frame: pd.DataFrame, model: str) -> pd.Series | None:
+    """실제로 요청 모델과 일치하는 가장 구체적인 열을 선택한다."""
+
+    wanted = _normalized_text(model)
+    found_column = False
+    for column in MODEL_COLUMNS:
+        if column not in frame.columns:
+            continue
+        found_column = True
+        mask = frame[column].map(_normalized_text) == wanted
+        if mask.any():
+            return mask
+    if found_column:
+        return pd.Series(False, index=frame.index, dtype=bool)
+    return None
 
 
 def parse_price(value: Any) -> float:
@@ -120,7 +142,9 @@ def clean_listings(listings: pd.DataFrame | None, model: str | None = None) -> p
     if listings is None or not isinstance(listings, pd.DataFrame) or listings.empty:
         return pd.DataFrame(columns=["price"])
 
-    cleaned = listings.copy()
+    cleaned = enrich_product_features(listings)
+    if cleaned is None:
+        return pd.DataFrame(columns=["price"])
     available_price_columns = [column for column in PRICE_COLUMNS if column in cleaned.columns]
     if not available_price_columns:
         return pd.DataFrame(columns=["price"])
@@ -137,10 +161,9 @@ def clean_listings(listings: pd.DataFrame | None, model: str | None = None) -> p
     cleaned = cleaned.loc[cleaned["price"].notna() & (cleaned["price"] > 0)].copy()
 
     if model:
-        model_column = _first_column(cleaned, MODEL_COLUMNS)
-        if model_column is not None:
-            wanted = _normalized_text(model)
-            cleaned = cleaned.loc[cleaned[model_column].map(_normalized_text) == wanted].copy()
+        model_mask = _model_match_mask(cleaned, model)
+        if model_mask is not None:
+            cleaned = cleaned.loc[model_mask].copy()
 
     if "listing_id" in cleaned.columns:
         platform_column = _first_column(cleaned, ("platform", "source"))
@@ -357,14 +380,17 @@ def estimate_current_price(
 
     config = config or EstimatorConfig()
     warnings: list[str] = []
+    prepared = enrich_product_features(listings)
     if (
         user_options.get("model")
-        and isinstance(listings, pd.DataFrame)
-        and not listings.empty
-        and _first_column(listings, MODEL_COLUMNS) is None
+        and isinstance(prepared, pd.DataFrame)
+        and not prepared.empty
+        and _model_match_mask(prepared, str(user_options.get("model"))) is None
     ):
         warnings.append("모델명 열이 없어 다른 제품이 섞였는지 자동 검증하지 못했습니다.")
-    cleaned = clean_listings(listings, model=user_options.get("model"))
+    cleaned = clean_listings(prepared, model=user_options.get("model"))
+    if user_options.get("model") and cleaned.empty and isinstance(prepared, pd.DataFrame):
+        warnings.append("요청한 세부 모델과 일치하는 비교 매물을 찾지 못했습니다.")
     status_column = _first_column(cleaned, STATUS_COLUMNS)
     if status_column is not None:
         excluded_mask = cleaned[status_column].map(_normalized_text).isin(EXCLUDED_STATUSES)
@@ -474,7 +500,33 @@ def estimate_current_price(
             warnings=warnings,
         )
 
-    estimated = market_price * np.prod(list(weights.values()))
+    structured = estimate_structured_price(basis, user_options)
+    estimation_model = "robust_median"
+    if structured.available and structured.predicted_price is not None:
+        estimation_model = "structured_ridge"
+        embedded = set(structured.used_features)
+        if "condition" in embedded:
+            condition_weight, condition_source = 1.0, "structured_ridge"
+        if "accessories" in embedded:
+            accessory_weight, accessory_source = 1.0, "structured_ridge"
+        if "usage_months" in embedded:
+            period_weight, usage_source = 1.0, "structured_ridge"
+        weights = {
+            "condition": float(condition_weight),
+            "usage": float(period_weight),
+            "accessories": float(accessory_weight),
+        }
+        weight_sources = {
+            "condition": condition_source,
+            "usage": usage_source,
+            "accessories": accessory_source,
+        }
+        estimated = structured.predicted_price * np.prod(list(weights.values()))
+        warnings.append(
+            "시간순 검증을 통과한 구조화 Ridge 모델을 현재 적정가에 적용했습니다."
+        )
+    else:
+        estimated = market_price * np.prod(list(weights.values()))
     if user_options.get("use_dynamic_spread", True):
         sample_penalty = 0.02 * max(0.0, (8 - len(basis)) / 8)
         spread = float(
@@ -507,4 +559,6 @@ def estimate_current_price(
         price_basis=price_basis,
         cleaned_listings=cleaned,
         warnings=warnings,
+        estimation_model=estimation_model,
+        structured_model=structured,
     )

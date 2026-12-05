@@ -37,8 +37,13 @@ GUI에서는 `result["cards"]`, `result["figure"]`, `result["explanation"]`을 �
 
 ## 현재 적정가 모델
 
+- `model` 열이 없어도 제목에서 세부 모델명, 저장용량, 메모리, 배터리 상태,
+  화면 크기, 연결 방식, 구성품 상태를 추출
 - 현재 시장 시세: 동일 모델의 유효 매물 가격 중앙값
 - 현재 적정가: 시장 시세 × 상태 × 사용 기간 × 구성품 가중치
+- 동일 모델의 비교 매물이 30건 이상이면 정형 특성 기반 로그 가격 Ridge 후보를 학습
+- 마지막 20% 시점 홀드아웃에서 강건 중앙값 기준보다 2% 이상 개선될 때만 Ridge를 자동 채택
+- Ridge가 검증을 통과하지 못하거나 새 모델이면 기존 중앙값·축소 가중치로 자동 폴백
 - 상태·구성품 표본이 충분하면 실제 그룹 중앙값 비율을 학습
 - 표본이 적으면 규칙 가중치 쪽으로 축소하여 과적합 방지
 - 권장 구매/판매가: 가격의 중앙절대편차(MAD)에 따른 동적 협상 폭
@@ -46,6 +51,9 @@ GUI에서는 `result["cards"]`, `result["figure"]`, `result["explanation"]`을 �
 
 ## 미래 시세 모델
 
+- `sold_price`는 `sold_at`, `transaction_price`는 `transaction_date`와 연결
+- `past_price`는 `past_date`가 있을 때만 과거 관측값으로 사용
+- 날짜가 없는 `past_price`는 현재 가격에서 파생된 값일 수 있어 자동 제외
 - 월별 중앙값 시계열 생성
 - `최근값 유지`, `선형 추세`, `강건 추세(Theil-Sen)`, `감쇠 추세` 후보 비교
 - 미래 데이터를 학습에 사용하지 않는 rolling-origin 시계열 검증
@@ -59,6 +67,7 @@ GUI에서는 `result["cards"]`, `result["figure"]`, `result["explanation"]`을 �
 ## 추가 반환 정보
 
 - `weight_sources`: 규칙값인지 실제 데이터 기반 가중치인지 표시
+- `model_selection`: 현재가 모델, Ridge 검증 MAPE, 기준 모델 MAPE와 사용 특성
 - `forecast_weights`: 현재 기준 시세와 미래 이력의 조건 차이를 분리한 보정값
 - `summary.fair_price_low/high`: 현재 적정가 참고 범위
 - `depreciation.selected_model`: 선택된 예측 모델
@@ -76,6 +85,6 @@ GUI에서는 `result["cards"]`, `result["figure"]`, `result["explanation"]`을 �
 `transaction_price` 열로 전달해야 `transaction` 데이터로 평가됩니다.
 
 가중치는 수업 프로젝트용 초기값이며 실제 시장에서 검증된 수치가 아닙니다.
-실제 거래 데이터가 30건 이상 충분히 쌓이면 다음 단계로 로그 가격 Ridge 회귀를 추가해
-상태·사용기간·구성품 효과를 동시에 학습할 수 있습니다. 현재 규모에서는 지금의 축소 추정과
-시계열 모델 선택 방식이 복잡한 머신러닝보다 안전하고 설명하기 쉽습니다.
+로그 가격 Ridge도 합성 데이터 검증을 통과한 경우에만 사용하며, 최종 정확도는 실제 거래
+데이터로 다시 측정해야 합니다. 데이터가 부족하거나 검증 성능이 나쁘면 기존 축소 추정과
+강건 중앙값으로 자동 전환됩니다.

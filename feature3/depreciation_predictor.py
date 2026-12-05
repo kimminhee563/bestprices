@@ -15,11 +15,23 @@ from .forecast_models import (
     predict_future,
     select_forecast_model,
 )
-from .price_estimator import EXCLUDED_STATUSES, MODEL_COLUMNS, parse_price
+from .price_estimator import (
+    EXCLUDED_STATUSES,
+    _model_match_mask,
+    parse_price,
+)
+from .product_features import enrich_product_features
 
 
-DATE_COLUMNS = ("date", "sold_at", "transaction_date", "listed_at", "past_date")
-HISTORY_PRICE_COLUMNS = ("sold_price", "transaction_price", "past_price", "price")
+DATE_COLUMNS = ("date", "sold_at", "transaction_date", "listed_at")
+HISTORY_PRICE_COLUMNS = (
+    "sold_price",
+    "transaction_price",
+    "price",
+    "current_price",
+    "listed_price",
+    "sale_price",
+)
 STATUS_COLUMNS = ("status", "sale_status", "transaction_status")
 SOLD_STATUSES = {"sold", "completed", "판매완료", "거래완료", "판매됨"}
 
@@ -68,36 +80,115 @@ def _prepare_history(
         return empty, 0, "unknown", []
 
     date_column = _first_column(history, DATE_COLUMNS)
-    price_column = _first_column(history, HISTORY_PRICE_COLUMNS)
-    if date_column is None or price_column is None:
+    available_price_columns = [
+        column for column in HISTORY_PRICE_COLUMNS if column in history.columns
+    ]
+    has_past_columns = "past_price" in history.columns and "past_date" in history.columns
+    has_paired_past = False
+    if has_past_columns:
+        raw_past_prices = history["past_price"].map(parse_price)
+        raw_past_dates = pd.to_datetime(history["past_date"], errors="coerce")
+        has_paired_past = bool(
+            (raw_past_prices.notna() & (raw_past_prices > 0) & raw_past_dates.notna()).any()
+        )
+    if (date_column is None or not available_price_columns) and not has_paired_past:
         return empty, 0, "unknown", []
 
-    cleaned = history.copy()
+    base = enrich_product_features(history)
+    if base is None:
+        return empty, 0, "unknown", []
     warnings: list[str] = []
     if model:
-        model_column = _first_column(cleaned, MODEL_COLUMNS)
-        if model_column is not None:
-            wanted = _normalized_text(model)
-            cleaned = cleaned.loc[cleaned[model_column].map(_normalized_text) == wanted].copy()
+        model_mask = _model_match_mask(base, model)
+        if model_mask is not None:
+            base = base.loc[model_mask].copy()
         else:
             warnings.append("모델명 열이 없어 다른 제품의 가격 이력 혼입 여부를 검증하지 못했습니다.")
 
-    cleaned["date"] = pd.to_datetime(cleaned[date_column], errors="coerce")
-    cleaned["price"] = cleaned[price_column].map(parse_price)
+    records: list[pd.DataFrame] = []
+    if date_column is not None and available_price_columns:
+        primary = base.copy()
+        primary["date"] = pd.NaT
+        primary["price"] = np.nan
+        primary["_history_price_field"] = pd.NA
+        for column in available_price_columns:
+            # `price`가 입력 열인 경우 위의 표준화 열로 덮어썼으므로 원본 base에서 읽는다.
+            candidate = base[column].map(parse_price)
+            fill = primary["price"].isna() & candidate.notna() & (candidate > 0)
+            preferred_date_column = {
+                "sold_price": "sold_at",
+                "transaction_price": "transaction_date",
+            }.get(column)
+            if preferred_date_column not in base.columns:
+                preferred_date_column = date_column
+            candidate_dates = pd.to_datetime(
+                base[preferred_date_column], errors="coerce"
+            )
+            if preferred_date_column != date_column:
+                fallback_dates = pd.to_datetime(base[date_column], errors="coerce")
+                candidate_dates = candidate_dates.fillna(fallback_dates)
+            primary.loc[fill, "price"] = candidate.loc[fill]
+            primary.loc[fill, "date"] = candidate_dates.loc[fill]
+            primary.loc[fill, "_history_price_field"] = column
+        records.append(primary)
+
+    if has_paired_past:
+        parsed_past_price = base["past_price"].map(parse_price)
+        parsed_past_date = pd.to_datetime(base["past_date"], errors="coerce")
+        paired = parsed_past_price.notna() & (parsed_past_price > 0) & parsed_past_date.notna()
+        past = base.loc[paired].copy()
+        past["date"] = parsed_past_date.loc[paired]
+        past["price"] = parsed_past_price.loc[paired]
+        past["_history_price_field"] = "past_price"
+        records.append(past)
+    if "past_price" in base.columns:
+        parsed_past_price = base["past_price"].map(parse_price)
+        parsed_past_date = (
+            pd.to_datetime(base["past_date"], errors="coerce")
+            if "past_date" in base.columns
+            else pd.Series(pd.NaT, index=base.index)
+        )
+        unpaired_count = int(
+            (parsed_past_price.notna() & (parsed_past_price > 0) & parsed_past_date.isna()).sum()
+        )
+    else:
+        unpaired_count = 0
+    if unpaired_count:
+        warnings.append("past_price에 대응하는 past_date가 없어 감가 이력에서 제외했습니다.")
+
+    if not records:
+        return empty, 0, "unknown", warnings
+    cleaned = pd.concat(records, ignore_index=True)
     cleaned = cleaned.loc[
         cleaned["date"].notna() & cleaned["price"].notna() & (cleaned["price"] > 0)
     ].copy()
     cleaned = cleaned.drop_duplicates(subset=["date", "price"])
-    price_source = (
-        "transaction" if price_column in {"sold_price", "transaction_price"} else "listed"
-    )
+    price_source = "listed"
     status_column = _first_column(cleaned, STATUS_COLUMNS)
     if status_column is not None:
         excluded_mask = cleaned[status_column].map(_normalized_text).isin(EXCLUDED_STATUSES)
         if excluded_mask.any():
             warnings.append(f"취소·삭제된 가격 이력 {int(excluded_mask.sum())}건을 제외했습니다.")
             cleaned = cleaned.loc[~excluded_mask].copy()
-    if status_column is not None and price_source != "transaction":
+
+    transaction_mask = cleaned["_history_price_field"].isin(
+        {"sold_price", "transaction_price"}
+    )
+    transaction = cleaned.loc[transaction_mask].copy()
+    transaction_months = (
+        transaction["date"].dt.to_period("M").nunique() if not transaction.empty else 0
+    )
+    if (
+        len(transaction) >= min_sold_observations
+        and transaction_months >= min_sold_months
+    ):
+        if len(transaction) < len(cleaned):
+            warnings.append(
+                f"실제 거래가를 우선하여 기타 가격 이력 {len(cleaned) - len(transaction)}건을 제외했습니다."
+            )
+        cleaned = transaction
+        price_source = "transaction"
+    elif status_column is not None:
         sold_mask = cleaned[status_column].map(_normalized_text).isin(SOLD_STATUSES)
         sold = cleaned.loc[sold_mask].copy()
         active = cleaned.loc[~sold_mask].copy()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tkinter as tk
+from collections import Counter
 from pathlib import Path
 from tkinter import messagebox, ttk
 
@@ -17,7 +18,7 @@ from .theme import Colors, font, init_scaling, px, setup_styles
 from .widgets import Card, Chip, Divider, PlaceholderEntry
 
 APP_NAME = "누가누가저렴한가"
-SUGGESTIONS = ("무선 헤드셋", "에어팟", "아이폰 15", "맥북", "갤럭시")
+MAX_SUGGESTIONS = 6
 
 
 class MainWindow:
@@ -73,7 +74,7 @@ class MainWindow:
         row = tk.Frame(inner, bg=Colors.SURFACE)
         row.pack(fill="x", pady=(px(10), 0))
         self.search_entry = PlaceholderEntry(
-            row, "품목을 입력하세요   예) 무선 헤드셋, 에어팟, 아이폰 15", style="Search.TEntry", font=font(12),
+            row, "품목을 입력하세요   예) 무선 헤드셋, 아이폰 15, 맥북 에어", style="Search.TEntry", font=font(12),
         )
         self.search_entry.pack(side="left", fill="x", expand=True)
         self.search_entry.bind("<Return>", lambda _e: self.on_search())
@@ -84,7 +85,8 @@ class MainWindow:
         suggest.pack(anchor="w", pady=(px(12), 0))
         tk.Label(suggest, text="추천 검색어", font=font(9), bg=Colors.SURFACE, fg=Colors.MUTED).pack(
             side="left", padx=(0, px(10)))
-        for word in SUGGESTIONS:
+        item_counts = Counter(item.item_name for item in self.engine.listings if item.item_name)
+        for word, _count in item_counts.most_common(MAX_SUGGESTIONS):
             Chip(suggest, word, command=lambda w=word: self.search_for(w)).pack(side="left", padx=(0, px(6)))
         Chip(suggest, "전체 매물", command=lambda: self.search_for("")).pack(side="left")
 

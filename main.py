@@ -1,6 +1,6 @@
 """누가누가저렴한가 실행 파일.
 
-    python main.py                      # data/sample_listings.csv 사용
+    python main.py                      # data/synthetic_listings_3000.csv 사용
     python main.py data/내가모은데이터.csv  # 다른 CSV로 실행
 """
 
@@ -14,7 +14,7 @@ from core.tag_search import TagSearchEngine
 from gui.main_window import MainWindow
 
 BASE_DIR = Path(__file__).resolve().parent
-DEFAULT_DATA = BASE_DIR / "data" / "sample_listings.csv"
+DEFAULT_DATA = BASE_DIR / "data" / "synthetic_listings_3000.csv"
 
 
 def enable_high_dpi() -> None:

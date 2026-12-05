@@ -117,6 +117,7 @@ class FairPriceDialog(tk.Toplevel):
                     "condition": self.condition_var.get(),
                     "usage_months": self.usage_var.get(),
                     "accessories": self.accessories_var.get(),
+                    "storage_gb": self.selected.get("storage"),
                     "months_ahead": self.months_var.get(),
                 },
                 history_df=frame,
@@ -127,12 +128,14 @@ class FairPriceDialog(tk.Toplevel):
 
         summary = result["summary"]
         forecast = result["depreciation"]
+        current_model = result["model_selection"]
         warnings = result["status"]["warnings"]
         lines = [
             f"현재 시장 시세   {self._price(summary['market_price'])}",
             f"맞춤형 적정가   {self._price(summary['estimated_price'])}",
             f"권장 구매가      {self._price(summary['recommended_buy_price'])}",
             f"권장 판매가      {self._price(summary['recommended_sell_price'])}",
+            f"현재가 모델      {current_model['current_model_label']}",
             "",
             f"미래 예상가      {self._price(forecast['predicted_price'])}",
         ]
