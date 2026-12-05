@@ -1,5 +1,10 @@
-__pycache__/
-*.pyc
 .venv/
-.vscode/
 .idea/
+.vscode/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+price_forecast.png
+*.log

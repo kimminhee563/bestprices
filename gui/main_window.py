@@ -11,15 +11,15 @@ from core.data_loader import Listing, to_records  # noqa: F401  (기능2·3 연�
 from core.tag_search import TagSearchEngine
 
 from .detail_dialog import DetailDialog
+from .fair_price_dialog import FairPriceDialog
 from .market_summary_window import MarketSummaryDialog
 from .result_view import ResultView
 from .tag_panel import TagPanel
 from .theme import Colors, font, init_scaling, px, setup_styles
 from .widgets import Card, Chip, Divider, PlaceholderEntry
-from .market_summary_window import MarketSummaryDialog
 
 APP_NAME = "누가누가저렴한가"
-MAX_SUGGESTIONS = 6   # 추천 검색어: 데이터에 많은 검색 품목명(item_name) 순
+MAX_SUGGESTIONS = 6
 
 
 class MainWindow:
@@ -86,7 +86,7 @@ class MainWindow:
         suggest.pack(anchor="w", pady=(px(12), 0))
         tk.Label(suggest, text="추천 검색어", font=font(9), bg=Colors.SURFACE, fg=Colors.MUTED).pack(
             side="left", padx=(0, px(10)))
-        item_counts = Counter(l.item_name for l in self.engine.listings if l.item_name)
+        item_counts = Counter(item.item_name for item in self.engine.listings if item.item_name)
         for word, _count in item_counts.most_common(MAX_SUGGESTIONS):
             Chip(suggest, word, command=lambda w=word: self.search_for(w)).pack(side="left", padx=(0, px(6)))
         Chip(suggest, "전체 매물", command=lambda: self.search_for("")).pack(side="left")
@@ -198,14 +198,12 @@ class MainWindow:
         )
 
     def open_fair_price(self) -> None:
-        """기능3(매물별 적정가 산출) 화면을 여는 자리."""
+        """현재 검색 결과를 기능3 적정가·감가 예측 화면에 전달한다."""
         results = self._current_results()
         if results is None:
             return
-        # TODO(기능3 담당): to_records(results)(past_price·date 포함)와 선택한 태그(self.engine.selected_tags())로
-        #                  적정가 화면을 띄우도록 연결
-        messagebox.showinfo(
-            "적정가 산출",
-            f"기능3(적정가 산출)은 준비 중이에요.\n현재 조건의 매물 {len(results):,}건과 선택한 태그가 전달돼요.",
-            parent=self.root,
+        FairPriceDialog(
+            self.root,
+            records=to_records(results),
+            selected_tags=self.engine.selected_tags(),
         )
