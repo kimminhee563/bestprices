@@ -44,6 +44,44 @@ class CalculateTest(unittest.TestCase):
         df = pd.DataFrame([{"platform": "기타몰", "price": 99000}, {"platform": "당근", "price": 80000}])
         self.assertIn("기타몰", calculate_platform_prices(df)["by_platform"])
 
+    def test_negative_price_is_invalid_instead_of_becoming_positive(self):
+        df = pd.DataFrame([
+            {"platform": "당근", "price": "-100,000원"},
+            {"platform": "당근", "price": "120,000원"},
+        ])
+        result = calculate_platform_prices(df)
+        self.assertEqual(result["excluded"]["invalid"], 1)
+        self.assertEqual(result["summary"]["total_count"], 1)
+        self.assertEqual(result["summary"]["min_price"], 120000)
+
+    def test_missing_platform_is_grouped_as_unknown(self):
+        df = pd.DataFrame([
+            {"platform": None, "price": 100000},
+            {"platform": "당근", "price": 120000},
+        ])
+        result = calculate_platform_prices(df)
+        self.assertIn("미상", result["by_platform"])
+        self.assertEqual(
+            result["summary"]["total_count"],
+            sum(row["count"] for row in result["by_platform"].values()),
+        )
+
+    def test_nan_category_is_ignored_safely(self):
+        df = pd.DataFrame([
+            {"platform": "당근", "price": 100000, "category": float("nan")},
+            {"platform": "번개장터", "price": 120000, "category": "태블릿"},
+        ])
+        self.assertEqual(calculate_platform_prices(df)["categories"], ["태블릿"])
+
+    def test_zero_iqr_uses_mad_fallback_for_extreme_value(self):
+        df = pd.DataFrame({
+            "platform": ["당근"] * 10,
+            "price": [100000] * 9 + [5000000],
+        })
+        result = calculate_platform_prices(df)
+        self.assertEqual(result["excluded"]["outlier"], 1)
+        self.assertEqual(result["summary"]["max_price"], 100000)
+
 
 class WithFeature1Test(unittest.TestCase):
     def setUp(self):

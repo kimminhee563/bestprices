@@ -1,4 +1,9 @@
-"""작은 표본에서도 설명 가능한 로그 가격 Ridge 후보 모델."""
+"""작은 표본에서도 설명 가능한 로그 가격 Ridge 기준가 후보 모델.
+
+상태와 구성품은 명확한 순서가 있는 값이라 순서 없는 one-hot Ridge에 넣지 않는다.
+이 모델은 제품 사양과 시간 정보로 기준가만 예측하고, 상태·구성품 보정은
+``price_estimator``가 순서형 가중치로 마지막에 적용한다.
+"""
 
 from __future__ import annotations
 
@@ -11,7 +16,7 @@ import pandas as pd
 from .product_features import extract_product_features
 
 
-CATEGORICAL_FEATURES = ("condition", "accessories", "connectivity")
+CATEGORICAL_FEATURES = ("connectivity",)
 NUMERIC_FEATURES = (
     "storage_gb",
     "ram_gb",

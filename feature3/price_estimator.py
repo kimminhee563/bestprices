@@ -28,6 +28,7 @@ USAGE_COLUMNS = ("usage_months", "used_months", "age_months")
 STATUS_COLUMNS = ("status", "sale_status", "transaction_status")
 SOLD_STATUSES = {"sold", "completed", "판매완료", "거래완료", "판매됨"}
 EXCLUDED_STATUSES = {"cancelled", "canceled", "deleted", "취소", "삭제", "거래파기"}
+CONDITION_ORDER = ("unopened", "excellent", "good", "fair", "poor")
 
 
 @dataclass(frozen=True)
@@ -331,6 +332,34 @@ def _empirical_weight(
     return float(weight), "empirical_shrunk"
 
 
+def _ordered_condition_weight(
+    frame: pd.DataFrame,
+    target_key: str | None,
+    prior: float,
+    config: EstimatorConfig,
+) -> tuple[float, str]:
+    """데이터 적응형 상태 가중치를 등급 순서가 뒤집히지 않는 범위로 제한한다."""
+    weight, source = _empirical_weight(
+        frame, CONDITION_COLUMNS, _condition_key, target_key, prior, config
+    )
+    if source != "empirical_shrunk" or target_key not in CONDITION_ORDER:
+        return weight, source
+
+    priors = [float(config.condition_weights.get(key, 1.0)) for key in CONDITION_ORDER]
+    index = CONDITION_ORDER.index(target_key)
+    upper = (
+        config.empirical_weight_max
+        if index == 0
+        else (priors[index - 1] + priors[index]) / 2
+    )
+    lower = (
+        config.empirical_weight_min
+        if index == len(CONDITION_ORDER) - 1
+        else (priors[index] + priors[index + 1]) / 2
+    )
+    return float(np.clip(weight, lower, upper)), source
+
+
 def _all_match(
     frame: pd.DataFrame,
     columns: tuple[str, ...],
@@ -434,8 +463,8 @@ def estimate_current_price(
     accessory_key = _accessory_key(user_options.get("accessories"))
     condition_prior = config.condition_weights.get(condition_key, 1.0)
     accessory_prior = config.accessory_weights.get(accessory_key, 1.0)
-    condition_weight, condition_source = _empirical_weight(
-        basis, CONDITION_COLUMNS, _condition_key, condition_key, condition_prior, config
+    condition_weight, condition_source = _ordered_condition_weight(
+        basis, condition_key, condition_prior, config
     )
     # 상태와 구성품이 함께 움직이는 작은 표본에서 각각의 가격 효과를 학습해 곱하면
     # 동일한 감가를 두 번 반영할 수 있다. 다변량 모델을 도입하기 전까지 상태만 학습한다.
@@ -508,10 +537,6 @@ def estimate_current_price(
     if structured.available and structured.predicted_price is not None:
         estimation_model = "structured_ridge"
         embedded = set(structured.used_features)
-        if "condition" in embedded:
-            condition_weight, condition_source = 1.0, "structured_ridge"
-        if "accessories" in embedded:
-            accessory_weight, accessory_source = 1.0, "structured_ridge"
         if "usage_months" in embedded:
             period_weight, usage_source = 1.0, "structured_ridge"
         weights = {
@@ -526,7 +551,7 @@ def estimate_current_price(
         }
         estimated = structured.predicted_price * np.prod(list(weights.values()))
         warnings.append(
-            "시간순 검증을 통과한 구조화 Ridge 모델을 현재 적정가에 적용했습니다."
+            "시간순 검증을 통과한 구조화 Ridge 기준가에 상태·구성품 순서형 보정을 적용했습니다."
         )
     else:
         estimated = market_price * np.prod(list(weights.values()))

@@ -69,8 +69,8 @@ def _build_explanation(current: CurrentPriceResult, forecast: ForecastResult) ->
         parts.append(f"{', '.join(empirical)} 가중치는 실제 매물 분포와 규칙값을 축소 결합했습니다.")
     if current.estimation_model == "structured_ridge":
         parts.append(
-            "세부 모델·상태·용량 등 정형 특성을 사용한 로그 가격 Ridge가 "
-            "시간순 검증을 통과해 맞춤 적정가에 반영되었습니다."
+            "용량·메모리·배터리·등록 시점 등 정형 특성을 사용한 로그 가격 Ridge가 "
+            "시간순 검증을 통과했으며, 상태와 구성품은 순서형 보정으로 별도 반영했습니다."
         )
     if forecast.available:
         parts.append(f"{forecast.reason} 신뢰도는 {forecast.confidence}입니다.")
@@ -163,7 +163,11 @@ def run_feature3(
             forecast_df["prediction_upper"] * combined_weight
         ).round(-2).astype(int)
 
-    figure = create_price_chart(forecast.history_df, forecast_df)
+    figure = create_price_chart(
+        forecast.history_df,
+        forecast_df,
+        confidence=forecast.confidence,
+    )
     warnings = [*current.warnings, *forecast.warnings]
     summary = {
         "market_price": current.market_price,

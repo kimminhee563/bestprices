@@ -20,6 +20,7 @@ MIN_VALID_PRICE = 1000     # 이 금액 미만은 가격 오류로 보고 제외
 IQR_MIN_COUNT = 10         # 매물이 이만큼 이상일 때만 이상치(IQR) 제거를 적용
 IQR_MULTIPLIER = 2.5       # 1.5가 일반적이지만 매물이 적을 때 정상 가격까지 잘리지 않도록 넉넉하게
 SMALL_SAMPLE = 3           # 플랫폼별 매물이 이보다 적으면 '참고용' 표시
+UNKNOWN_PLATFORM = "미상"
 
 _EMPTY_COLUMNS = ["platform", "min", "median", "avg", "max", "count"]
 
@@ -43,13 +44,22 @@ def _clean_with_report(
         return pd.DataFrame(columns=["platform", "price"]), 0, 0
 
     cleaned = df.copy()
-    # '150,000원' 같은 문자열도 숫자로 (숫자로 못 바꾸면 NaN)
+    # '150,000원' 같은 문자열도 숫자로 바꾸되 음수 부호는 보존한다.
+    price_text = cleaned["price"].astype("string").str.extract(
+        r"([+-]?\d[\d,]*(?:\.\d+)?)", expand=False
+    )
     cleaned["price"] = pd.to_numeric(
-        cleaned["price"].astype(str).str.replace(r"[^\d.]", "", regex=True), errors="coerce"
+        price_text.str.replace(",", "", regex=False), errors="coerce"
     )
     cleaned = cleaned[cleaned["price"] >= min_valid_price].copy()
     cleaned["price"] = cleaned["price"].astype(int)
     invalid = len(df) - len(cleaned)
+
+    if "platform" not in cleaned.columns:
+        cleaned["platform"] = UNKNOWN_PLATFORM
+    else:
+        platforms = cleaned["platform"].astype("string").str.strip()
+        cleaned["platform"] = platforms.mask(platforms.eq("")).fillna(UNKNOWN_PLATFORM)
 
     outliers = 0
     if len(cleaned) >= iqr_min_count:
@@ -58,9 +68,19 @@ def _clean_with_report(
         if iqr > 0:
             low, high = q1 - iqr_multiplier * iqr, q3 + iqr_multiplier * iqr
             kept = cleaned[(cleaned["price"] >= low) & (cleaned["price"] <= high)]
-            if not kept.empty:
-                outliers = len(cleaned) - len(kept)
-                cleaned = kept.copy()
+        else:
+            median = float(cleaned["price"].median())
+            deviation = (cleaned["price"] - median).abs()
+            mad = float(deviation.median())
+            if mad > 0:
+                kept = cleaned[(0.6745 * deviation / mad) <= 3.5]
+            elif float(cleaned["price"].eq(median).mean()) >= 0.75:
+                kept = cleaned[cleaned["price"].eq(median)]
+            else:
+                kept = cleaned
+        if not kept.empty:
+            outliers = len(cleaned) - len(kept)
+            cleaned = kept.copy()
     return cleaned, invalid, outliers
 
 
@@ -158,7 +178,17 @@ def calculate_platform_prices(
         "small_sample": [p for p, n in grouped["count"].items() if n < SMALL_SAMPLE],
         "cheapest_avg": str(grouped["avg"].idxmin()) if comparable else None,
         "cheapest_min": str(grouped["min"].idxmin()) if comparable else None,
-        "categories": sorted(c for c in valid["category"].unique() if c) if "category" in valid.columns else [],
+        "categories": (
+            sorted(
+                {
+                    value
+                    for value in valid["category"].dropna().astype(str).str.strip()
+                    if value
+                }
+            )
+            if "category" in valid.columns
+            else []
+        ),
         "excluded": {"invalid": invalid, "outlier": outliers},
     }
 

@@ -102,16 +102,16 @@ def to_records(listings: list[Listing]) -> list[dict]:
 
 
 def parse_price(value) -> int | None:
-    """'150,000원' 같은 문자열에서 숫자만 뽑는다. 숫자가 없으면 None."""
-    digits = re.sub(r"[^\d]", "", str(value or ""))
-    return int(digits) if digits else None
+    """'150,000원' 같은 문자열에서 부호를 보존해 정수 가격을 읽는다."""
+    match = re.search(r"[+-]?\d[\d,]*", str(value if value is not None else "").strip())
+    return int(match.group().replace(",", "")) if match else None
 
 
 def build_listing(row: dict[str, str], index: int) -> Listing | None:
     """CSV 한 줄 → Listing. 제목이나 가격이 없으면 None."""
     title = row.get("title", "")
     price = parse_price(row.get("price"))
-    if not title or price is None:
+    if not title or price is None or price <= 0:
         return None
 
     tags = extract_tags(title)

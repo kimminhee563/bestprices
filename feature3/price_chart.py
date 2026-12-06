@@ -20,6 +20,7 @@ def create_price_chart(
     history_df: pd.DataFrame,
     forecast_df: pd.DataFrame,
     title: str = "중고 시세 추이 및 예측",
+    confidence: str | None = None,
 ) -> Figure:
     font = _korean_font()
     figure = Figure(figsize=(8, 4.5), tight_layout=True)
@@ -35,15 +36,6 @@ def create_price_chart(
             label="관측 시세",
         )
     if forecast_df is not None and not forecast_df.empty:
-        if {"prediction_lower", "prediction_upper"}.issubset(forecast_df.columns):
-            axis.fill_between(
-                forecast_df["date"],
-                forecast_df["prediction_lower"],
-                forecast_df["prediction_upper"],
-                color="#ef4444",
-                alpha=0.12,
-                label="예상 가격 범위",
-            )
         axis.plot(
             forecast_df["date"],
             forecast_df["predicted_market_price"],
@@ -51,8 +43,25 @@ def create_price_chart(
             marker="o",
             linestyle="--",
             linewidth=2,
-            label="미래 예상 시세",
+            label="미래 예상 추세",
         )
+        if confidence:
+            confidence_label = {"high": "높음", "medium": "보통", "low": "낮음"}.get(
+                confidence, confidence
+            )
+            suffix = " · 참고용" if confidence == "low" else ""
+            axis.text(
+                0.98,
+                0.08,
+                f"예측 신뢰도 {confidence_label}{suffix}",
+                transform=axis.transAxes,
+                ha="right",
+                va="bottom",
+                color="#6b7280",
+                fontsize=9,
+                fontproperties=font,
+                bbox={"boxstyle": "round,pad=0.35", "facecolor": "white", "edgecolor": "#d1d5db"},
+            )
 
     if (history_df is None or history_df.empty) and (forecast_df is None or forecast_df.empty):
         axis.text(

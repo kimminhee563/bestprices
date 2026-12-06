@@ -9,6 +9,7 @@ from core.data_loader import load_listings, to_records
 from feature3 import run_feature3
 from feature3.depreciation_predictor import predict_depreciation
 from feature3.price_estimator import clean_listings, estimate_current_price, parse_price
+from feature3.price_chart import create_price_chart
 from feature3.product_features import enrich_product_features, extract_product_features
 from feature3.structured_price_model import estimate_structured_price
 
@@ -495,11 +496,10 @@ def test_paired_past_price_can_be_used_as_dated_history() -> None:
 
 def test_structured_ridge_is_selected_only_after_time_validation() -> None:
     rows = []
-    conditions = {"A급": 1.0, "B급": 0.85}
     for index in range(80):
         condition = "A급" if index % 2 == 0 else "B급"
         storage = 128 if index % 4 < 2 else 256
-        price = 500_000 * conditions[condition] + (storage - 128) * 1_000
+        price = 350_000 + storage * 1_000 - index * 500
         rows.append(
             {
                 "date": pd.Timestamp("2026-01-01") + pd.Timedelta(days=index),
@@ -518,6 +518,55 @@ def test_structured_ridge_is_selected_only_after_time_validation() -> None:
     assert result.baseline_mape is not None
     assert result.validation_mape < result.baseline_mape
     assert result.predicted_price is not None
+    assert "condition" not in result.used_features
+    assert "accessories" not in result.used_features
+
+
+def test_condition_guardrail_keeps_grade_prices_monotonic() -> None:
+    # 관측 데이터가 상식과 반대로 뒤집혀 있어도 사용자 등급별 적정가 순서는 보장한다.
+    rows = []
+    for condition, price in zip(
+        ("미개봉", "S급", "A급", "B급", "C급"),
+        (100_000, 200_000, 300_000, 400_000, 500_000),
+    ):
+        rows.extend({"price": price, "condition": condition} for _ in range(4))
+    listings = pd.DataFrame(rows)
+
+    prices = [
+        estimate_current_price(
+            listings,
+            {"condition": condition, "usage_months": 12, "accessories": "전체"},
+        ).estimated_price
+        for condition in ("미개봉", "S급", "A급", "B급", "C급")
+    ]
+    assert all(left >= right for left, right in zip(prices, prices[1:]))
+
+
+def test_all_sample_models_keep_condition_and_accessory_prices_monotonic() -> None:
+    data_path = Path(__file__).resolve().parent.parent / "data" / "synthetic_listings_3000.csv"
+    records = to_records(load_listings(data_path))
+    frame = pd.DataFrame(records)
+    models = sorted(frame["model"].dropna().unique())
+    assert len(models) == 15
+
+    for model in models:
+        model_frame = frame.loc[frame["model"] == model].copy()
+        condition_prices = [
+            estimate_current_price(
+                model_frame,
+                {"model": model, "condition": condition, "usage_months": 12, "accessories": "전체"},
+            ).estimated_price
+            for condition in ("미개봉", "S급", "A급", "B급", "C급")
+        ]
+        accessory_prices = [
+            estimate_current_price(
+                model_frame,
+                {"model": model, "condition": "A급", "usage_months": 12, "accessories": accessories},
+            ).estimated_price
+            for accessories in ("전체", "일부 누락", "본체만")
+        ]
+        assert all(left >= right for left, right in zip(condition_prices, condition_prices[1:])), model
+        assert all(left >= right for left, right in zip(accessory_prices, accessory_prices[1:])), model
 
 
 def test_enrichment_preserves_existing_explicit_model() -> None:
@@ -569,3 +618,24 @@ def test_feature1_component_tags_map_to_accessory_weights() -> None:
     assert _accessory_key("단품") == "body_only"
     assert _accessory_key("박스 없음") == "partial"
     assert _accessory_key("풀박스") == "full"
+
+
+def test_price_chart_uses_lines_without_prediction_band() -> None:
+    dates = pd.date_range("2026-09-01", periods=4, freq="MS")
+    history = pd.DataFrame({"date": dates, "price": [450_000, 430_000, 410_000, 390_000]})
+    forecast = pd.DataFrame(
+        {
+            "date": pd.date_range("2026-12-01", periods=4, freq="MS"),
+            "predicted_market_price": [390_000, 375_000, 360_000, 345_000],
+            "prediction_lower": [390_000, 300_000, 270_000, 240_000],
+            "prediction_upper": [390_000, 450_000, 480_000, 510_000],
+        }
+    )
+    figure = create_price_chart(history, forecast, confidence="low")
+    axis = figure.axes[0]
+
+    assert len(axis.lines) == 2
+    assert len(axis.collections) == 0
+    assert [line.get_label() for line in axis.lines] == ["관측 시세", "미래 예상 추세"]
+    assert any("예측 신뢰도 낮음 · 참고용" in text.get_text() for text in axis.texts)
+    figure.clear()

@@ -183,6 +183,17 @@ class LoaderTest(unittest.TestCase):
         self.assertEqual(listings[0].tags["color"], ["화이트"])
         self.assertEqual(listings[0].tags["condition"], ["미개봉"])   # 상태는 한 개만
 
+    def test_negative_price_row_is_skipped_without_losing_sign(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "data.csv"
+            _write_csv(path, ["platform", "title", "price"], [
+                ["당근", "잘못된 음수 가격", "-100,000원"],
+                ["당근", "정상 가격", "120,000원"],
+            ])
+            listings = load_listings(path)
+        self.assertEqual(len(listings), 1)
+        self.assertEqual(listings[0].price, 120000)
+
     def test_old_column_names_still_work(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "data.csv"
