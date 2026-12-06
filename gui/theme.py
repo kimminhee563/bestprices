@@ -95,6 +95,18 @@ def setup_styles(root: tk.Tk) -> None:
     style.map("TEntry", bordercolor=[("focus", c.PRIMARY)], lightcolor=[("focus", c.PRIMARY)])
     style.configure("Search.TEntry", padding=(px(12), px(8)))
 
+    # 선택 상자 · 숫자 입력 (적정가 산출 창)
+    for name in ("TCombobox", "TSpinbox"):
+        style.configure(
+            name, fieldbackground=c.SURFACE, background=c.SURFACE, bordercolor=c.BORDER,
+            lightcolor=c.SURFACE, darkcolor=c.SURFACE, arrowcolor=c.SUBTEXT, padding=(px(8), px(4)),
+        )
+        style.map(
+            name, fieldbackground=[("readonly", c.SURFACE)], selectbackground=[("readonly", c.SURFACE)],
+            selectforeground=[("readonly", c.TEXT)], bordercolor=[("focus", c.PRIMARY)],
+            background=[("active", c.CHIP_HOVER)],
+        )
+
     # 스크롤바
     style.configure(
         "Vertical.TScrollbar", background="#D5DAE3", troughcolor=c.SURFACE, bordercolor=c.SURFACE,

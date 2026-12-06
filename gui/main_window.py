@@ -7,7 +7,8 @@ from collections import Counter
 from pathlib import Path
 from tkinter import messagebox, ttk
 
-from core.data_loader import Listing, to_records  # noqa: F401  (기능2·3 연결 시 사용)
+from core.data_loader import Listing, to_records
+from core.market_summary import summarize_listings
 from core.tag_search import TagSearchEngine
 
 from .detail_dialog import DetailDialog
@@ -198,7 +199,7 @@ class MainWindow:
         )
 
     def open_fair_price(self) -> None:
-        """현재 검색 결과를 기능3 적정가·감가 예측 화면에 전달한다."""
+        """현재 검색 결과와 기능2 집계를 기능3 적정가·감가 예측 화면에 전달한다."""
         results = self._current_results()
         if results is None:
             return
@@ -206,4 +207,6 @@ class MainWindow:
             self.root,
             records=to_records(results),
             selected_tags=self.engine.selected_tags(),
+            query=self.engine.query,
+            feature2_result=summarize_listings(results),
         )

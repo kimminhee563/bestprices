@@ -21,8 +21,8 @@ CSV_COLUMNS = (
     ("title", "필수", "매물 게시글 제목"),
     ("price", "필수", "현재 거래 가격 (원 단위 정수)"),
     ("status", "권장", "판매중 / 예약중 / 판매완료"),
-    ("past_price", "선택", "과거 판매 금액 또는 직전 거래가 (기능3)"),
-    ("date", "선택", "등록일 또는 과거 거래 시점, YYYY-MM-DD (기능3)"),
+    ("past_price", "선택", "날짜가 확인된 과거 표시가. past_date와 함께 사용 (기능3)"),
+    ("date", "선택", "현재 매물 등록일, YYYY-MM-DD"),
     ("url", "필수", "원본 게시글 링크"),
     ("brand", "필수", "브랜드 태그 (예: 소니)"),
     ("color", "필수", "색상 태그 (여러 개는 '/' 로 구분: 실버/화이트)"),
@@ -30,6 +30,10 @@ CSV_COLUMNS = (
     ("past_date", "선택", "past_price의 관측 시점, YYYY-MM-DD (기능3)"),
     ("sold_price", "선택", "실제 판매 완료 금액 (기능3)"),
     ("sold_at", "선택", "실제 판매 완료 시점, YYYY-MM-DD (기능3)"),
+    # 아래 열은 기존 CSV와 열 순서를 맞추려고 뒤에 둔다
+    ("model", "권장", "정확한 모델명. 비어 있으면 제목에서 추출 (기능3 동일 모델 필터)"),
+    ("components", "선택", "구성품 태그 (풀박스 / 박스 없음 / 단품)"),
+    ("region", "추가", "지역 (예: 경기 수원시 영통구). 기능1 지역 태그용"),
 )
 FIELD_NAMES = tuple(name for name, _, _ in CSV_COLUMNS)
 
@@ -82,12 +86,12 @@ class Listing:
             "date": self.date,
             "url": self.url,
             "brand": self.tag_text("brand", "", "/"),
-            "model": self.tag_text("model", "", "/"),
             "color": self.tag_text("color", "", "/"),
             "condition": self.tag_text("condition", "", "/"),
             "past_date": self.past_date,
             "sold_price": self.sold_price,
             "sold_at": self.sold_at,
+            "model": self.tag_text("model", "", "/"),
             "components": self.tag_text("components", "", "/"),
             "region": self.region,
         }

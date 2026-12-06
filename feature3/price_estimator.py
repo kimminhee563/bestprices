@@ -242,7 +242,10 @@ def _accessory_key(value: Any) -> str | None:
         "일부누락": "partial",
         "부분": "partial",
         "partial": "partial",
+        "박스없음": "partial",   # 기능1 구성품 태그 '박스 없음'
+        "노박스": "partial",
         "본체만": "body_only",
+        "단품": "body_only",     # 기능1 구성품 태그 '단품'
         "bodyonly": "body_only",
         "none": "body_only",
     }

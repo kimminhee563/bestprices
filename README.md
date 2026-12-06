@@ -66,7 +66,7 @@ brand·color·condition에 적힌 값이 우선이고, 표기는 대표값으로
 결과에 있는 태그를 그룹별로 표시 (플랫폼, 품목, 브랜드, 모델, 상태, 색상, 출시연도, 용량, 메모리, 크기, 배터리 성능, 구성품, 특징, 거래방법, 거래상태, 지역)
 태그를 고르면 범위가 좁혀짐: 같은 그룹은 OR, 다른 그룹끼리는 AND. 가격 범위와 정렬도 지원.
 기능2·3 연결 방법
-TagSearchEngine.results()가 현재 조건에 맞는 매물(Listing 목록)을 돌려주고, to_records(results)로 바꾸면 위 CSV 명세와 같은 키의 dict 목록이 된다 (pd.DataFrame(...)으로 바로 변환 가능). gui/main_window.py에서 기능2는 open_market_summary() → MarketSummaryDialog로, 기능3은 open_fair_price() → FairPriceDialog로 연결되어 현재 검색 결과와 선택 태그를 전달한다.
+TagSearchEngine.results()가 현재 조건에 맞는 매물(Listing 목록)을 돌려주고, to_records(results)로 바꾸면 위 CSV 명세와 같은 키의 dict 목록이 된다 (pd.DataFrame(...)으로 바로 변환 가능). gui/main_window.py에서 기능2는 open_market_summary() → MarketSummaryDialog로, 기능3은 open_fair_price() → FairPriceDialog로 연결되어 현재 검색 결과와 선택 태그, 기능2 집계(summarize_listings 결과)를 전달한다. 적정가 창은 결과 카드·시세 추이 그래프·설명을 보여주고, 품목이나 모델이 섞여 있으면 경고한다.
 
 기능3: 맞춤형 적정가 및 감가 예측
 동일 모델의 매물 중앙값과 상태·사용기간·구성품 보정으로 현재 적정가를 계산한다.

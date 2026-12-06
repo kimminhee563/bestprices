@@ -561,3 +561,11 @@ def test_loader_preserves_feature3_history_fields(tmp_path: Path) -> None:
     assert records[0]["past_date"] == "2026-01-01"
     assert records[0]["sold_price"] == 680_000
     assert records[0]["sold_at"] == "2026-02-01"
+
+
+def test_feature1_component_tags_map_to_accessory_weights() -> None:
+    from feature3.price_estimator import _accessory_key
+
+    assert _accessory_key("단품") == "body_only"
+    assert _accessory_key("박스 없음") == "partial"
+    assert _accessory_key("풀박스") == "full"
