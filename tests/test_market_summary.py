@@ -9,7 +9,7 @@ from core.data_loader import load_listings
 from core.market_summary import calculate_platform_prices, summarize_listings
 from core.tag_search import TagSearchEngine
 
-CSV = Path(__file__).resolve().parent.parent / "sample_listings.csv"
+CSV = Path(__file__).resolve().parent.parent / "data" / "synthetic_listings_3000.csv"
 
 
 class CalculateTest(unittest.TestCase):

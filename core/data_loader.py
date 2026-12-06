@@ -27,6 +27,9 @@ CSV_COLUMNS = (
     ("brand", "필수", "브랜드 태그 (예: 소니)"),
     ("color", "필수", "색상 태그 (여러 개는 '/' 로 구분: 실버/화이트)"),
     ("condition", "필수", "상태 태그 (미개봉, S급, 사용감있음 …)"),
+    ("past_date", "선택", "past_price의 관측 시점, YYYY-MM-DD (기능3)"),
+    ("sold_price", "선택", "실제 판매 완료 금액 (기능3)"),
+    ("sold_at", "선택", "실제 판매 완료 시점, YYYY-MM-DD (기능3)"),
 )
 FIELD_NAMES = tuple(name for name, _, _ in CSV_COLUMNS)
 
@@ -53,6 +56,9 @@ class Listing:
     item_name: str = ""
     status: str = "판매중"
     past_price: int | None = None
+    past_date: str = ""
+    sold_price: int | None = None
+    sold_at: str = ""
     date: str = ""                # "YYYY-MM-DD"
     url: str = ""
     region: str = ""
@@ -76,8 +82,13 @@ class Listing:
             "date": self.date,
             "url": self.url,
             "brand": self.tag_text("brand", "", "/"),
+            "model": self.tag_text("model", "", "/"),
             "color": self.tag_text("color", "", "/"),
             "condition": self.tag_text("condition", "", "/"),
+            "past_date": self.past_date,
+            "sold_price": self.sold_price,
+            "sold_at": self.sold_at,
+            "components": self.tag_text("components", "", "/"),
             "region": self.region,
         }
 
@@ -124,6 +135,9 @@ def build_listing(row: dict[str, str], index: int) -> Listing | None:
         item_name=item_name,
         status=status,
         past_price=parse_price(row.get("past_price")),
+        past_date=row.get("past_date", ""),
+        sold_price=parse_price(row.get("sold_price")),
+        sold_at=row.get("sold_at", ""),
         date=row.get("date", ""),
         url=row.get("url", ""),
         region=region,
